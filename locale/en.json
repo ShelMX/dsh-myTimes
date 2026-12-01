@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Times digest",
+    "description": "Daily AI digest by email: collects news from Habr, tProger, ArXiv, GitHub, Hugging Face, OpenAI, DeepMind, Anthropic, Google AI and Mistral, filters them by topics, lets the agent review them, renders and sends an issue every day at the configured time."
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+times-data/
+times/data/
+times/logs/
+*.pyc
+__pycache__/
+.pytest_cache/
+.env

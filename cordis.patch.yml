@@ -1,0 +1,4 @@
+- insert:
+    - id: times-digest
+      name: '@shelestlv/times-digest'
+      config: {}

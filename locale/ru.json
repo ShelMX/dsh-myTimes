@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Таймс",
+    "description": "Ежедневная AI-газета по email: собирает новости из Habr, tProger, ArXiv, GitHub, Hugging Face, OpenAI, DeepMind, Anthropic, Google AI и Mistral, фильтрует по темам, ревью агента, верстка и отправка письма каждый день в заданное время."
+  }
+}
