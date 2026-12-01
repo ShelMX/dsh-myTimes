@@ -1,6 +1,6 @@
 {
   "name": "@shelestlv/times-digest",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Ежедневная AI-газета по email — сбор новостей, ревью агента, верстка и отправка письма",

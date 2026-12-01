@@ -28,12 +28,9 @@ window.__ModuleLoader__.load({
         sectionWebhook: 'Webhook',
         recipient: 'Recipient',
         recipientHint: 'Email address for the daily issue',
-        dataDir: 'Data directory',
-        dataDirHint: 'Absolute path for handoff files and dedup.db (default: <DSH_PROFILE_DIR>/times-data)',
         emailProvider: 'Email provider',
         timezone: 'Timezone',
         timezoneHint: 'IANA zone, e.g. Europe/Moscow',
-        productionTime: 'Production time',
         deliveryTime: 'Delivery time',
         autoSchedule: 'Create schedules',
         autoScheduleHint: 'Plugin creates/updates the two daily schedules (06:00 production, 10:00 delivery)',
@@ -42,7 +39,16 @@ window.__ModuleLoader__.load({
         topicsHint: 'Comma-separated keywords (e.g. llm, agents, harness)',
         sources: 'Sources',
         sourcesHint: 'Comma-separated source names (e.g. Habr, ArXiv, GitHub)',
-        pythonPath: 'Python executable',
+        threadName: 'Thread name',
+        threadNameHint: 'Name of the thread used for the subscription',
+        models: 'Models',
+        modelsHint: 'Models used for the subscription (checked)',
+        modelsNone: '— none —',
+        modelsLoading: 'Loading models…',
+        modelsError: 'Could not load models',
+        modelsEmpty: 'No models available',
+        sectionSubscription: 'Subscription',
+        deliveryTimeHint: 'Delivery time (HH:mm). Production starts 4 hours earlier.',
         smtpHost: 'SMTP host',
         smtpPort: 'SMTP port',
         smtpLogin: 'SMTP login',
@@ -52,6 +58,7 @@ window.__ModuleLoader__.load({
         brevoSenderEmail: 'Brevo sender email',
         brevoApiKey: 'Brevo API key',
         brevoApiKeyHint: 'Write-only: never displayed',
+        brevoSmtpTitle: 'SMTP (optional — for SMTP provider)',
         webhookUrl: 'Webhook URL',
         webhookAuthHeader: 'Webhook auth header',
         webhookAuthHeaderHint: 'Write-only: value of the Authorization header, e.g. "Bearer …"',
@@ -71,12 +78,9 @@ window.__ModuleLoader__.load({
         sectionWebhook: 'Webhook',
         recipient: 'Получатель',
         recipientHint: 'Email для ежедневного выпуска',
-        dataDir: 'Каталог данных',
-        dataDirHint: 'Абсолютный путь для handoff и dedup.db (по умолчанию: <DSH_PROFILE_DIR>/times-data)',
         emailProvider: 'Провайдер доставки',
         timezone: 'Таймзона',
         timezoneHint: 'IANA-зона, например Europe/Moscow',
-        productionTime: 'Время сборки',
         deliveryTime: 'Время отправки',
         autoSchedule: 'Создавать расписания',
         autoScheduleHint: 'Плагин создаёт/обновляет два ежедневных расписания (06:00 сбор, 10:00 отправка)',
@@ -85,7 +89,16 @@ window.__ModuleLoader__.load({
         topicsHint: 'Ключевые слова через запятую (например, llm, agents, harness)',
         sources: 'Источники',
         sourcesHint: 'Имена источников через запятую (например, Habr, ArXiv, GitHub)',
-        pythonPath: 'Python-интерпретатор',
+        threadName: 'Название треда',
+        threadNameHint: 'Название треда для подписки',
+        models: 'Модели',
+        modelsHint: 'Модели для подписки (отмеченные)',
+        modelsNone: '— нет —',
+        modelsLoading: 'Загрузка моделей…',
+        modelsError: 'Не удалось загрузить модели',
+        modelsEmpty: 'Нет доступных моделей',
+        sectionSubscription: 'Подписка',
+        deliveryTimeHint: 'Время отправки (ЧЧ:мм). Подготовка начинается за 4 часа.',
         smtpHost: 'SMTP-хост',
         smtpPort: 'SMTP-порт',
         smtpLogin: 'SMTP-логин',
@@ -95,6 +108,7 @@ window.__ModuleLoader__.load({
         brevoSenderEmail: 'Brevo-отправитель',
         brevoApiKey: 'Brevo API key',
         brevoApiKeyHint: 'Только запись: никогда не показывается',
+        brevoSmtpTitle: 'SMTP (необязательно — для SMTP-провайдера)',
         webhookUrl: 'URL webhook',
         webhookAuthHeader: 'Webhook auth header',
         webhookAuthHeaderHint: 'Только запись: значение заголовка Authorization, например "Bearer …"',
@@ -135,14 +149,16 @@ window.__ModuleLoader__.load({
       });
     }
 
-    function SecretInput({ value, onChange, hint, placeholder, disabled }) {
-      // value is never the secret — only presence is known. Show placeholder only.
+    function SecretInput({ value, onChange, hint, placeholder, disabled, configured }) {
+      // The secret value never reaches the client — only presence. When
+      // configured, show **** so the field doesn't look empty.
       return h('input', {
         type: 'password',
         className: 'times-input',
-        value: '',
+        value: configured ? '••••••••' : '',
         placeholder: placeholder ?? '',
         disabled: disabled ?? false,
+        readOnly: configured === true,
         onChange: (e) => onChange(e.target.value),
         spellCheck: false,
       });
@@ -152,7 +168,61 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'times-section-title' }, title);
     }
 
-    function TimesFormRow({ useForm, form, t, describe }) {
+    function ModelsPicker({ selected, onChange, disabled, t, remote }) {
+      const [groups, setGroups] = React.useState([]);
+      const [loading, setLoading] = React.useState(true);
+      const [error, setError] = React.useState(null);
+
+      React.useEffect(() => {
+        let cancelled = false;
+        (async () => {
+          try {
+            const response = await remote.session.modelCatalog();
+            if (cancelled) return;
+            if (!response || !response.ok) {
+              setError((response && response.error && response.error.message) || 'modelCatalog failed');
+              setLoading(false);
+              return;
+            }
+            const catalog = response.value;
+            const groupList = Array.isArray(catalog && catalog.groups) ? catalog.groups : [];
+            if (!cancelled) setGroups(groupList);
+          } catch (e) {
+            if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+          } finally {
+            if (!cancelled) setLoading(false);
+          }
+        })();
+        return () => { cancelled = true; };
+      }, [remote]);
+
+      if (loading) return h('div', { className: 'times-status' }, t('modelsLoading') || 'Loading models…');
+      if (error) return h('div', { className: 'times-status' }, t('modelsError') || 'Could not load models') + ': ' + error;
+      if (groups.length === 0) return h('div', { className: 'times-status' }, t('modelsEmpty') || 'No providers available');
+      const totalModels = groups.reduce((sum, g) => sum + (g.models ? g.models.length : 0), 0);
+      if (totalModels === 0) return h('div', { className: 'times-status' }, t('modelsEmpty') || 'No models available') + ' (' + groups.length + ' provider(s), 0 models)';
+
+      const current = Array.isArray(selected) && selected.length > 0 ? selected[0] : '';
+
+      return h('select', {
+        className: 'times-input times-select',
+        value: current,
+        disabled: disabled,
+        onChange: (e) => onChange(e.target.value ? [e.target.value] : []),
+        spellCheck: false,
+      },
+        h('option', { key: '__none', value: '' }, t('modelsNone') || '— none —'),
+        groups.map((g) =>
+          h('optgroup', { key: g.id, label: g.name || g.id },
+            (g.models || []).map((m) =>
+              h('option', { key: m.id, value: m.id }, m.name || m.id),
+            ),
+          ),
+        ),
+      );
+    }
+
+    function TimesFormRow({ useForm, form, t, describe, remote }) {
       const view = describe?.namespace('times-digest');
       const secrets = view?.secrets ?? [];
       const snapshot = useForm((v) => v);
@@ -160,15 +230,27 @@ window.__ModuleLoader__.load({
       const writable = snapshot?.writable !== false;
       const status = snapshot?.status;
 
+      // Local draft state — the typed text is kept here, so the async
+      // remote round-trip never resets the input mid-typing.
+      const [draft, setDraft] = React.useState({});
+
+      const getValue = (field) => draft[field] !== undefined ? draft[field] : (value[field] ?? '');
       const setField = (field, v) => {
+        setDraft((d) => ({ ...d, [field]: v }));
         if (!writable) return;
         form.set(field, v).catch(() => {});
       };
+      const clearDraft = (field) => setDraft((d) => { const next = { ...d }; delete next[field]; return next; });
 
-      const arrayValue = (field) => (Array.isArray(value[field]) ? value[field].join(', ') : (value[field] ?? ''));
+      const arrayValue = (field) => {
+        const v = draft[field] !== undefined ? draft[field] : value[field];
+        return Array.isArray(v) ? v.join(', ') : (v ?? '');
+      };
       const setArray = (field, raw) => {
+        setDraft((d) => ({ ...d, [field]: raw }));
+        if (!writable) return;
         const parts = raw.split(',').map((s) => s.trim()).filter(Boolean);
-        setField(field, parts);
+        form.set(field, parts).catch(() => {});
       };
 
       if (status === 'loading') {
@@ -188,15 +270,12 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'times-form' },
         h(Section, { key: 'g', title: t('sectionGeneral') }),
         h(Field, { key: 'recipient', label: t('recipient'), hint: t('recipientHint') },
-          h(TextInput, { value: value.recipient, onChange: (v) => setField('recipient', v), placeholder: 'you@example.com', disabled: !writable }),
-        ),
-        h(Field, { key: 'dataDir', label: t('dataDir'), hint: t('dataDirHint') },
-          h(TextInput, { value: value.dataDir, onChange: (v) => setField('dataDir', v), placeholder: '<DSH_PROFILE_DIR>/times-data', disabled: !writable }),
+          h(TextInput, { value: getValue('recipient'), onChange: (v) => setField('recipient', v), placeholder: 'you@example.com', disabled: !writable }),
         ),
         h(Field, { key: 'provider', label: t('emailProvider') },
           h('select', {
             className: 'times-input',
-            value: value.emailProvider ?? 'smtp',
+            value: getValue('emailProvider') || 'smtp',
             disabled: !writable,
             onChange: (e) => setField('emailProvider', e.target.value),
           },
@@ -205,90 +284,94 @@ window.__ModuleLoader__.load({
             ),
           ),
         ),
+
+        // Provider-specific fields — shown only for the selected provider
+        getValue('emailProvider') === 'smtp' ? h('div', { key: 'smtp' },
+          h(Field, { key: 'smtpHost', label: t('smtpHost') },
+            h(TextInput, { value: getValue('smtpHost'), onChange: (v) => setField('smtpHost', v), placeholder: 'smtp.brevo.com', disabled: !writable }),
+          ),
+          h(Field, { key: 'smtpPort', label: t('smtpPort') },
+            h(TextInput, { value: getValue('smtpPort'), onChange: (v) => setField('smtpPort', v), placeholder: '587', disabled: !writable }),
+          ),
+          h(Field, { key: 'smtpLogin', label: t('smtpLogin') },
+            h(TextInput, { value: getValue('smtpLogin'), onChange: (v) => setField('smtpLogin', v), disabled: !writable }),
+          ),
+          h(Field, { key: 'smtpSender', label: t('smtpSenderEmail') },
+            h(TextInput, { value: getValue('smtpSenderEmail'), onChange: (v) => setField('smtpSenderEmail', v), placeholder: 'you@example.com', disabled: !writable }),
+          ),
+          h(Field, { key: 'smtpPassword', label: t('smtpPassword'), hint: t('smtpPasswordHint') },
+            h('div', { className: 'times-secret-wrap' },
+              h(SecretInput, { configured: secretsMap.smtpPassword === true, onChange: (v) => setField('smtpPassword', v), disabled: !writable }),
+              h('span', { className: 'times-secret-status' }, secretsMap.smtpPassword === true ? t('configured') : t('notConfigured')),
+            ),
+          ),
+        ) : null,
+        getValue('emailProvider') === 'brevo-api' ? h('div', { key: 'brevo' },
+          h(Field, { key: 'brevoSender', label: t('brevoSenderEmail') },
+            h(TextInput, { value: getValue('brevoSenderEmail'), onChange: (v) => setField('brevoSenderEmail', v), placeholder: 'you@example.com', disabled: !writable }),
+          ),
+          h(Field, { key: 'brevoApiKey', label: t('brevoApiKey'), hint: t('brevoApiKeyHint') },
+            h('div', { className: 'times-secret-wrap' },
+              h(SecretInput, { configured: secretsMap.brevoApiKey === true, onChange: (v) => setField('brevoApiKey', v), disabled: !writable }),
+              h('span', { className: 'times-secret-status' }, secretsMap.brevoApiKey === true ? t('configured') : t('notConfigured')),
+            ),
+          ),
+        ) : null,
+        getValue('emailProvider') === 'webhook' ? h('div', { key: 'webhook' },
+          h(Field, { key: 'webhookUrl', label: t('webhookUrl') },
+            h(TextInput, { value: getValue('webhookUrl'), onChange: (v) => setField('webhookUrl', v), placeholder: 'https://example.com/webhook', disabled: !writable }),
+          ),
+          h(Field, { key: 'webhookAuth', label: t('webhookAuthHeader'), hint: t('webhookAuthHeaderHint') },
+            h('div', { className: 'times-secret-wrap' },
+              h(SecretInput, { configured: secretsMap.webhookAuthHeader === true, onChange: (v) => setField('webhookAuthHeader', v), disabled: !writable }),
+              h('span', { className: 'times-secret-status' }, secretsMap.webhookAuthHeader === true ? t('configured') : t('notConfigured')),
+            ),
+          ),
+        ) : null,
+
         h(Field, { key: 'timezone', label: t('timezone'), hint: t('timezoneHint') },
-          h(TextInput, { value: value.timezone, onChange: (v) => setField('timezone', v), placeholder: 'Europe/Moscow', disabled: !writable }),
+          h(TextInput, { value: getValue('timezone'), onChange: (v) => setField('timezone', v), placeholder: 'Europe/Moscow', disabled: !writable }),
         ),
         h(Field, { key: 'rateLimit', label: t('rateLimitSeconds') },
-          h(TextInput, { type: 'number', value: value.rateLimitSeconds ?? '', onChange: (v) => setField('rateLimitSeconds', Number(v) || 0), placeholder: '3600', disabled: !writable }),
+          h(TextInput, { type: 'number', value: getValue('rateLimitSeconds') ?? '', onChange: (v) => setField('rateLimitSeconds', Number(v) || 0), placeholder: '3600', disabled: !writable }),
         ),
 
         h(Section, { key: 's', title: t('sectionSchedule') }),
         h(Field, { key: 'autoSchedule', label: t('autoSchedule'), hint: t('autoScheduleHint') },
           h('input', {
             type: 'checkbox',
-            checked: value.autoSchedule === true,
+            checked: getValue('autoSchedule') === true,
             disabled: !writable,
             onChange: (e) => setField('autoSchedule', e.target.checked),
           }),
         ),
-        h(Field, { key: 'prodTime', label: t('productionTime') },
-          h(TextInput, { value: value.productionTime, onChange: (v) => setField('productionTime', v), placeholder: '06:00', disabled: !writable }),
-        ),
-        h(Field, { key: 'delTime', label: t('deliveryTime') },
-          h(TextInput, { value: value.deliveryTime, onChange: (v) => setField('deliveryTime', v), placeholder: '10:00', disabled: !writable }),
+        h(Field, { key: 'delTime', label: t('deliveryTime'), hint: t('deliveryTimeHint') },
+          h(TextInput, { value: getValue('deliveryTime'), onChange: (v) => setField('deliveryTime', v), placeholder: '10:00', disabled: !writable }),
         ),
 
-        h(Section, { key: 'src', title: t('sectionSources') }),
+        h(Section, { key: 'sub', title: t('sectionSubscription') }),
+        h(Field, { key: 'threadName', label: t('threadName'), hint: t('threadNameHint') },
+          h(TextInput, { value: getValue('threadName'), onChange: (v) => setField('threadName', v), placeholder: 'Times digest', disabled: !writable }),
+        ),
         h(Field, { key: 'sources', label: t('sources'), hint: t('sourcesHint') },
           h(TextInput, { value: arrayValue('sources'), onChange: (v) => setArray('sources', v), placeholder: 'Habr, ArXiv, GitHub', disabled: !writable }),
         ),
         h(Field, { key: 'topics', label: t('topics'), hint: t('topicsHint') },
           h(TextInput, { value: arrayValue('topics'), onChange: (v) => setArray('topics', v), placeholder: 'llm, agents, harness', disabled: !writable }),
         ),
-        h(Field, { key: 'pythonPath', label: t('pythonPath') },
-          h(TextInput, { value: value.pythonPath, onChange: (v) => setField('pythonPath', v), placeholder: 'python3', disabled: !writable }),
-        ),
-
-        h(Section, { key: 'smtp', title: t('sectionSmtp') }),
-        h(Field, { key: 'smtpHost', label: t('smtpHost') },
-          h(TextInput, { value: value.smtpHost, onChange: (v) => setField('smtpHost', v), placeholder: 'smtp.brevo.com', disabled: !writable }),
-        ),
-        h(Field, { key: 'smtpPort', label: t('smtpPort') },
-          h(TextInput, { value: value.smtpPort, onChange: (v) => setField('smtpPort', v), placeholder: '587', disabled: !writable }),
-        ),
-        h(Field, { key: 'smtpLogin', label: t('smtpLogin') },
-          h(TextInput, { value: value.smtpLogin, onChange: (v) => setField('smtpLogin', v), disabled: !writable }),
-        ),
-        h(Field, { key: 'smtpSender', label: t('smtpSenderEmail') },
-          h(TextInput, { value: value.smtpSenderEmail, onChange: (v) => setField('smtpSenderEmail', v), placeholder: 'you@example.com', disabled: !writable }),
-        ),
-        h(Field, { key: 'smtpPassword', label: t('smtpPassword'), hint: t('smtpPasswordHint') },
-          h('div', { className: 'times-secret-wrap' },
-            h(SecretInput, { onChange: (v) => setField('smtpPassword', v), disabled: !writable }),
-            h('span', { className: 'times-secret-status' }, secretsMap.smtpPassword === true ? t('configured') : t('notConfigured')),
-          ),
-        ),
-
-        h(Section, { key: 'brevo', title: t('sectionBrevo') }),
-        h(Field, { key: 'brevoSender', label: t('brevoSenderEmail') },
-          h(TextInput, { value: value.brevoSenderEmail, onChange: (v) => setField('brevoSenderEmail', v), placeholder: 'you@example.com', disabled: !writable }),
-        ),
-        h(Field, { key: 'brevoApiKey', label: t('brevoApiKey'), hint: t('brevoApiKeyHint') },
-          h('div', { className: 'times-secret-wrap' },
-            h(SecretInput, { onChange: (v) => setField('brevoApiKey', v), disabled: !writable }),
-            h('span', { className: 'times-secret-status' }, secretsMap.brevoApiKey === true ? t('configured') : t('notConfigured')),
-          ),
-        ),
-
-        h(Section, { key: 'webhook', title: t('sectionWebhook') }),
-        h(Field, { key: 'webhookUrl', label: t('webhookUrl') },
-          h(TextInput, { value: value.webhookUrl, onChange: (v) => setField('webhookUrl', v), placeholder: 'https://example.com/webhook', disabled: !writable }),
-        ),
-        h(Field, { key: 'webhookAuth', label: t('webhookAuthHeader'), hint: t('webhookAuthHeaderHint') },
-          h('div', { className: 'times-secret-wrap' },
-            h(SecretInput, { onChange: (v) => setField('webhookAuthHeader', v), disabled: !writable }),
-            h('span', { className: 'times-secret-status' }, secretsMap.webhookAuthHeader === true ? t('configured') : t('notConfigured')),
-          ),
+        h(Field, { key: 'models', label: t('models'), hint: t('modelsHint') },
+          h(ModelsPicker, { selected: Array.isArray(draft.models) ? draft.models : (Array.isArray(value.models) ? value.models : []), onChange: (next) => setField('models', next), disabled: !writable, t: t, remote: remote }),
         ),
       );
     }
 
     function TimesSection({ renderSlot }) {
+
       return h('div', { className: 'times-section' }, renderSlot('times-digest.item', {}));
     }
 
     return {
-      inject: ['slots', 'locale', 'configForms'],
+      inject: ['slots', 'locale', 'configForms', 'remote', 'remote.session'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, DICT), 'times-digest: dictionaries');
         const t = ctx.locale.bind(NS);
@@ -314,6 +397,7 @@ window.__ModuleLoader__.load({
               form,
               t,
               describe: ctx.configForms.describe(),
+              remote: ctx.remote,
             };
           },
         }, TimesFormRow));
@@ -332,8 +416,12 @@ window.__ModuleLoader__.load({
 .times-field { display: flex; flex-direction: column; gap: 4px; }
 .times-field-label { font-size: 13px; font-weight: 600; }
 .times-field-hint { font-size: 11px; color: var(--dsw-alias-label-secondary, #888); }
-.times-input { padding: 7px 10px; font-size: 13px; border: 1px solid var(--dsw-alias-border-l2, #d0d0d0); border-radius: 6px; background: var(--dsw-alias-surface, #fff); color: inherit; font-family: inherit; }
+.times-input { padding: 7px 10px; font-size: 13px; border: 1px solid var(--dsw-alias-border-l2, #d0d0d0); border-radius: 6px; background: var(--dsw-alias-surface, #1e1e1e); color: var(--dsw-alias-label-primary, #e0e0e0); font-family: inherit; width: 100%; box-sizing: border-box; }
+.times-input::placeholder { color: var(--dsw-alias-label-secondary, #888); }
+.times-input:disabled { opacity: .6; cursor: not-allowed; }
+.times-input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--dsw-alias-accent, #247bbf); }
 .times-input:focus { outline: 2px solid var(--dsw-alias-accent, #247bbf); outline-offset: -1px; }
+.times-select { appearance: none; -webkit-appearance: none; padding-right: 28px; background-image: linear-gradient(45deg, transparent 50%, var(--dsw-alias-label-secondary, #888) 50%), linear-gradient(135deg, var(--dsw-alias-label-secondary, #888) 50%, transparent 50%); background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; cursor: pointer; }
 .times-secret-wrap { display: flex; gap: 10px; align-items: center; }
 .times-secret-wrap .times-input { flex: 1; }
 .times-secret-status { font-size: 12px; color: var(--dsw-alias-label-secondary, #888); min-width: 90px; }
