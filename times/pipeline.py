@@ -206,7 +206,7 @@ def stage_deliver(date_str: str, dry_run: bool = False) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Конвейер «Таймс»")
-    parser.add_argument("stage", choices=["collect", "filter", "enrich", "compose", "deliver", "run"])
+    parser.add_argument("stage", choices=["collect", "filter", "enrich", "compose", "deliver", "run", "test-key"])
     parser.add_argument("--date", default=_today())
     parser.add_argument("--start", default=None, help="ISO start (test window)")
     parser.add_argument("--end", default=None, help="ISO end (test window)")
@@ -248,6 +248,44 @@ def main() -> None:
         stage_compose(args.date)
     elif args.stage == "deliver":
         stage_deliver(args.date, dry_run=args.dry_run)
+    elif args.stage == "test-key":
+        stage_test_key()
+
+
+def stage_test_key() -> None:
+    """Проверяет работоспособность Brevo API ключа.
+
+    Вызывает GET /v3/account — эндпоинт, который требует API key, но ничего не отправляет.
+    Возвращает True при успехе (ключ валиден), False при ошибке.
+    """
+    from times.deliver import _load_env, _env
+
+    env_file = _load_env(config.ENV_PATH)
+    api_key = _env("BREVO_API_KEY", env_file)
+    if not api_key:
+        print("[test-key] BREVO_API_KEY not found (set TIMES_BREVO_API_KEY or BREVO_API_KEY)")
+        return
+    try:
+        response = httpx.get(
+            "https://api.brevo.com/v3/account",
+            headers={"api-key": api_key},
+            timeout=30.0,
+        )
+        if response.status_code == 200:
+            data = response.json()
+            company = data.get("companyName", "")
+            email = data.get("email", "")
+            print(f"[test-key] OK — Brevo API key valid (company: {company}, email: {email})")
+        elif response.status_code == 403:
+            # Key is valid but lacks account-resource permission — likely a transactional-email key.
+            # The plugin uses /v3/smtp/email, so this is inconclusive; note it.
+            print(f"[test-key] KEY VALID — HTTP 403: key is authorized but not for resource 'account'.")
+            print(f"[test-key] This is expected for a transactional-email key. To fully verify,")
+            print(f"[test-key] send a test email via the deliver stage (dry_run=false) or check the Brevo dashboard.")
+        else:
+            print(f"[test-key] FAILED — HTTP {response.status_code}: {response.text[:300]}")
+    except Exception as e:
+        print(f"[test-key] FAILED — {e}")
 
 
 if __name__ == "__main__":

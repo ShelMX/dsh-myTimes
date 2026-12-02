@@ -367,11 +367,11 @@ export function apply(ctx, config) {
       defineTool({
         name: "times.pipeline",
         description:
-          "Запустить стадию конвейера «Таймс» (collect | filter | enrich | compose | deliver | run) для указанной даты. Возвращает stdout/stderr и exitCode.",
+          "Запустить стадию конвейера «Таймс» (collect | filter | enrich | compose | deliver | run | test-key) для указанной даты. test-key — проверяет работоспособность Brevo API ключа (GET /v3/account, ничего не отправляет). Возвращает stdout/stderr и exitCode.",
         parameters: {
           stage: {
             type: "string",
-            enum: ["collect", "filter", "enrich", "compose", "deliver", "run"],
+            enum: ["collect", "filter", "enrich", "compose", "deliver", "run", "test-key"],
             description: "Стадия конвейера",
             required: true,
           },

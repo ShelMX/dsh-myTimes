@@ -57,7 +57,7 @@ window.__ModuleLoader__.load({
         smtpPasswordHint: 'Write-only: never displayed',
         brevoSenderEmail: 'Brevo sender email',
         brevoApiKey: 'Brevo API key',
-        brevoApiKeyHint: 'Write-only: never displayed',
+        brevoApiKeyHint: 'Write-only: never displayed. To test: ask the agent to run times.pipeline with stage "test-key".',
         brevoSmtpTitle: 'SMTP (optional — for SMTP provider)',
         webhookUrl: 'Webhook URL',
         webhookAuthHeader: 'Webhook auth header',
@@ -107,7 +107,7 @@ window.__ModuleLoader__.load({
         smtpPasswordHint: 'Только запись: никогда не показывается',
         brevoSenderEmail: 'Brevo-отправитель',
         brevoApiKey: 'Brevo API key',
-        brevoApiKeyHint: 'Только запись: никогда не показывается',
+        brevoApiKeyHint: 'Только запись: никогда не показывается. Для проверки: попроси агента запустить times.pipeline с stage "test-key".',
         brevoSmtpTitle: 'SMTP (необязательно — для SMTP-провайдера)',
         webhookUrl: 'URL webhook',
         webhookAuthHeader: 'Webhook auth header',
@@ -151,14 +151,20 @@ window.__ModuleLoader__.load({
 
     function SecretInput({ value, onChange, hint, placeholder, disabled, configured }) {
       // The secret value never reaches the client — only presence. When
-      // configured, show **** so the field doesn't look empty.
+      // configured, show **** as a placeholder so the field doesn't look
+      // empty, but the user can still type a new key (click to focus clears
+      // the placeholder). The field is never readOnly — the user can update
+      // the key at any time.
+      const [focused, setFocused] = React.useState(false);
+      const isEmpty = !value || value === '';
       return h('input', {
         type: 'password',
         className: 'times-input',
-        value: configured ? '••••••••' : '',
-        placeholder: placeholder ?? '',
+        value: value ?? '',
+        placeholder: configured && isEmpty && !focused ? '••••••••' : (placeholder ?? ''),
         disabled: disabled ?? false,
-        readOnly: configured === true,
+        onFocus: () => setFocused(true),
+        onBlur: () => setFocused(false),
         onChange: (e) => onChange(e.target.value),
         spellCheck: false,
       });
@@ -301,7 +307,7 @@ window.__ModuleLoader__.load({
           ),
           h(Field, { key: 'smtpPassword', label: t('smtpPassword'), hint: t('smtpPasswordHint') },
             h('div', { className: 'times-secret-wrap' },
-              h(SecretInput, { configured: secretsMap.smtpPassword === true, onChange: (v) => setField('smtpPassword', v), disabled: !writable }),
+              h(SecretInput, { configured: secretsMap.smtpPassword === true, value: getValue('smtpPassword'), onChange: (v) => setField('smtpPassword', v), disabled: !writable }),
               h('span', { className: 'times-secret-status' }, secretsMap.smtpPassword === true ? t('configured') : t('notConfigured')),
             ),
           ),
@@ -312,7 +318,7 @@ window.__ModuleLoader__.load({
           ),
           h(Field, { key: 'brevoApiKey', label: t('brevoApiKey'), hint: t('brevoApiKeyHint') },
             h('div', { className: 'times-secret-wrap' },
-              h(SecretInput, { configured: secretsMap.brevoApiKey === true, onChange: (v) => setField('brevoApiKey', v), disabled: !writable }),
+              h(SecretInput, { configured: secretsMap.brevoApiKey === true, value: getValue('brevoApiKey'), onChange: (v) => setField('brevoApiKey', v), disabled: !writable }),
               h('span', { className: 'times-secret-status' }, secretsMap.brevoApiKey === true ? t('configured') : t('notConfigured')),
             ),
           ),
@@ -323,7 +329,7 @@ window.__ModuleLoader__.load({
           ),
           h(Field, { key: 'webhookAuth', label: t('webhookAuthHeader'), hint: t('webhookAuthHeaderHint') },
             h('div', { className: 'times-secret-wrap' },
-              h(SecretInput, { configured: secretsMap.webhookAuthHeader === true, onChange: (v) => setField('webhookAuthHeader', v), disabled: !writable }),
+              h(SecretInput, { configured: secretsMap.webhookAuthHeader === true, value: getValue('webhookAuthHeader'), onChange: (v) => setField('webhookAuthHeader', v), disabled: !writable }),
               h('span', { className: 'times-secret-status' }, secretsMap.webhookAuthHeader === true ? t('configured') : t('notConfigured')),
             ),
           ),
