@@ -98,6 +98,7 @@ collect → filter → enrich → [агент: review] → compose → deliver
 
 - `times.pipeline({ stage, date?, dryRun? })` — запустить стадию конвейера.
   С stage `run` — collect+filter+enrich; `compose` — верстка; `deliver` — отправка.
+  Stage `test-key` — проверка Brevo API ключа (GET /v3/account, ничего не отправляет).
 - `times.status({ date? })` — прочитать `state.json` за дату.
 
 ## Скилл
