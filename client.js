@@ -58,6 +58,8 @@ window.__ModuleLoader__.load({
         brevoSenderEmail: 'Brevo sender email',
         brevoApiKey: 'Brevo API key',
         brevoApiKeyHint: 'Write-only: never displayed. To test: ask the agent to run times.pipeline with stage "test-key".',
+        testKeyButton: 'Test key',
+        testKeyButtonHint: 'Ask the agent to run times.pipeline with stage "test-key" to check the key.',
         brevoSmtpTitle: 'SMTP (optional — for SMTP provider)',
         webhookUrl: 'Webhook URL',
         webhookAuthHeader: 'Webhook auth header',
@@ -108,6 +110,8 @@ window.__ModuleLoader__.load({
         brevoSenderEmail: 'Brevo-отправитель',
         brevoApiKey: 'Brevo API key',
         brevoApiKeyHint: 'Только запись: никогда не показывается. Для проверки: попроси агента запустить times.pipeline с stage "test-key".',
+        testKeyButton: 'Проверить ключ',
+        testKeyButtonHint: 'Попроси агента запустить times.pipeline с stage "test-key" для проверки ключа.',
         brevoSmtpTitle: 'SMTP (необязательно — для SMTP-провайдера)',
         webhookUrl: 'URL webhook',
         webhookAuthHeader: 'Webhook auth header',
@@ -320,6 +324,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'times-secret-wrap' },
               h(SecretInput, { configured: secretsMap.brevoApiKey === true, value: getValue('brevoApiKey'), onChange: (v) => setField('brevoApiKey', v), disabled: !writable }),
               h('span', { className: 'times-secret-status' }, secretsMap.brevoApiKey === true ? t('configured') : t('notConfigured')),
+              h('button', { key: 'testKeyBtn', type: 'button', className: 'times-test-key-btn', onClick: () => { window.alert(t('testKeyButtonHint')); } }, t('testKeyButton')),
             ),
           ),
         ) : null,
@@ -431,6 +436,8 @@ window.__ModuleLoader__.load({
 .times-secret-wrap { display: flex; gap: 10px; align-items: center; }
 .times-secret-wrap .times-input { flex: 1; }
 .times-secret-status { font-size: 12px; color: var(--dsw-alias-label-secondary, #888); min-width: 90px; }
+.times-test-key-btn { font-size: 12px; padding: 4px 10px; border: 1px solid var(--dsw-alias-border, #444); border-radius: 6px; background: var(--dsw-alias-surface-hover, #2a2a2a); color: var(--dsw-alias-label-primary, #eee); cursor: pointer; white-space: nowrap; }
+.times-test-key-btn:hover { background: var(--dsw-alias-surface-active, #333); }
 .times-status { color: var(--dsw-alias-label-secondary, #888); padding: 12px 0; font-size: 13px; }
 `;
           document.head.appendChild(tag);
